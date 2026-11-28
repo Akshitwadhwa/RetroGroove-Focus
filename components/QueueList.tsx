@@ -1,6 +1,6 @@
 import React from 'react';
 import { AudiusTrack } from '../types';
-import { ListMusic, X } from 'lucide-react';
+import { Disc3, ListMusic, X } from 'lucide-react';
 
 interface QueueListProps {
     queue: AudiusTrack[];
@@ -18,8 +18,23 @@ const QueueList: React.FC<QueueListProps> = ({ queue, onRemove }) => {
             </div>
             <ul className="space-y-2 max-h-[150px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-charcoal/20 dark:scrollbar-thumb-matcha/20">
                 {queue.map((track, index) => (
-                    <li key={`${track.id}-${index}`} className="flex items-center justify-between group p-2 rounded-lg hover:bg-white/50 dark:hover:bg-black/20 transition-colors">
-                        <div className="flex-1 min-w-0 mr-2">
+                    <li key={`${track.id}-${index}`} className="flex items-center justify-between gap-3 group p-2 rounded-lg hover:bg-white/50 dark:hover:bg-black/20 transition-colors">
+                        <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full border border-charcoal/15 bg-vinyl-black shadow-sm">
+                            {track.artwork?.['150x150'] ? (
+                                <img
+                                    src={track.artwork['150x150']}
+                                    alt=""
+                                    loading="lazy"
+                                    className="h-full w-full rounded-full object-cover"
+                                />
+                            ) : (
+                                <div className="flex h-full w-full items-center justify-center text-matcha/70">
+                                    <Disc3 size={22} />
+                                </div>
+                            )}
+                            <span aria-hidden="true" className="absolute left-1/2 top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/60 bg-matcha shadow-sm" />
+                        </div>
+                        <div className="flex-1 min-w-0">
                             <p className="text-xs font-bold truncate text-charcoal dark:text-matcha">{track.title}</p>
                             <p className="text-[10px] text-charcoal/60 dark:text-matcha/60 truncate">{track.user.name}</p>
                         </div>
