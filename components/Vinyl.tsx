@@ -6,9 +6,11 @@ import { getArtworkUrl } from '../services/audius';
 interface VinylProps {
   isPlaying: boolean;
   track: AudiusTrack | null;
+  onDropQueuedTrack: (index: number) => void;
 }
 
-const Vinyl: React.FC<VinylProps> = ({ isPlaying, track }) => {
+const Vinyl: React.FC<VinylProps> = ({ isPlaying, track, onDropQueuedTrack }) => {
+  const [isDropTarget, setIsDropTarget] = React.useState(false);
   const artworkUrl = track ? getArtworkUrl(track) : 'https://picsum.photos/400/400';
   const trackTitle = track ? `${track.title} • ${track.user.name} • ` : 'SELECT TRACK • AUDIUS PLAYER • ';
   
@@ -16,7 +18,27 @@ const Vinyl: React.FC<VinylProps> = ({ isPlaying, track }) => {
   const circularText = (trackTitle.toUpperCase() + " ").repeat(3);
 
   return (
-    <div className="relative w-[340px] h-[340px] sm:w-[450px] sm:h-[450px] md:w-[500px] md:h-[500px] lg:w-[600px] lg:h-[600px] xl:w-[700px] xl:h-[700px] flex-shrink-0 transition-all duration-500 ease-in-out">
+    <div
+      className={`relative w-[340px] h-[340px] sm:w-[450px] sm:h-[450px] md:w-[500px] md:h-[500px] lg:w-[600px] lg:h-[600px] xl:w-[700px] xl:h-[700px] flex-shrink-0 transition-all duration-300 ease-in-out ${isDropTarget ? 'scale-[1.02] rounded-full ring-4 ring-retro-orange/70' : ''}`}
+      onDragOver={(event) => {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        setIsDropTarget(true);
+      }}
+      onDragLeave={(event) => {
+        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) {
+          return;
+        }
+        setIsDropTarget(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setIsDropTarget(false);
+        const indexValue = event.dataTransfer.getData('text/plain');
+        if (!/^\d+$/.test(indexValue)) return;
+        onDropQueuedTrack(Number(indexValue));
+      }}
+    >
       {/* Shadow */}
       <div className="absolute inset-4 rounded-full bg-black/20 blur-2xl transform translate-y-4" />
 
@@ -94,6 +116,12 @@ const Vinyl: React.FC<VinylProps> = ({ isPlaying, track }) => {
             </div>
          </div>
       </motion.div>
+
+      {isDropTarget && (
+        <div className="absolute inset-4 z-30 flex items-center justify-center rounded-full bg-charcoal/60 text-matcha font-mono font-bold tracking-widest pointer-events-none">
+          DROP TO PLAY
+        </div>
+      )}
 
       {/* Tonearm */}
       <motion.div

@@ -8,7 +8,15 @@ import QueueList from './components/QueueList';
 import DarkModeToggle from './components/DarkModeToggle';
 import LofiGirlOverlay from './components/LofiGirlOverlay';
 import { AudiusTrack, PlayerState, TimerState } from './types';
-import { getAuthorizationCode, getAuthorizationError, exchangeCodeForToken, storeSpotifyToken, restoreSpotifyToken, getSpotifyAccessToken } from './services/spotify';
+import {
+  getAuthorizationCode,
+  getAuthorizationError,
+  exchangeCodeForToken,
+  storeSpotifyToken,
+  restoreSpotifyToken,
+  getSpotifyAccessToken,
+} from './services/spotify';
+import type { SpotifyPlaylist } from './services/spotify';
 import { Volume2, VolumeX, Settings, SkipForward } from 'lucide-react';
 
 const DEFAULT_FOCUS_TIME = 25 * 60; // 25 minutes default
@@ -41,6 +49,9 @@ const loadSpotifySdk = (): Promise<void> => {
 const App: React.FC = () => {
   const spotifyPlayerRef = useRef<any>(null);
   const spotifyTrackUriRef = useRef<string | null>(null);
+  const spotifyPlaylistContextRef = useRef<string | null>(null);
+  const spotifyPlaylistNeedsStartRef = useRef(false);
+  const spotifyPlaybackPausedRef = useRef(false);
   const [spotifyDeviceId, setSpotifyDeviceId] = useState<string | null>(null);
   const [spotifySdkReady, setSpotifySdkReady] = useState(false);
 
@@ -193,6 +204,46 @@ const App: React.FC = () => {
           console.error('Spotify playback error:', message);
         });
 
+        sdkPlayer.addListener('player_state_changed', (state: any) => {
+          spotifyPlaybackPausedRef.current = Boolean(state?.paused);
+          if (
+            !state ||
+            state.paused ||
+            !spotifyPlaylistContextRef.current ||
+            spotifyPlaylistNeedsStartRef.current
+          ) {
+            return;
+          }
+
+          const currentTrack = state.track_window?.current_track;
+          if (!currentTrack?.id || !currentTrack.uri) return;
+
+          const artistName = currentTrack.artists?.[0]?.name || 'Unknown Artist';
+          const artworkUrl = currentTrack.album?.images?.[0]?.url;
+          const syncedTrack: AudiusTrack = {
+            id: currentTrack.id,
+            title: currentTrack.name,
+            user: {
+              username: artistName.toLowerCase().replace(/\s+/g, '_'),
+              name: artistName,
+            },
+            artwork: artworkUrl
+              ? {
+                  '150x150': artworkUrl,
+                  '480x480': artworkUrl,
+                  '1000x1000': artworkUrl,
+                }
+              : null,
+            duration: Math.floor((currentTrack.duration_ms || 0) / 1000),
+            uri: currentTrack.uri,
+            source: 'spotify',
+          };
+          spotifyTrackUriRef.current = currentTrack.uri;
+          setPlayer((prev) => prev.currentTrack?.uri === syncedTrack.uri
+            ? prev
+            : { ...prev, currentTrack: syncedTrack });
+        });
+
         const connected = await sdkPlayer.connect();
         if (connected) {
           spotifyPlayerRef.current = sdkPlayer;
@@ -277,7 +328,15 @@ const App: React.FC = () => {
       },
     };
 
-    if (spotifyTrackUriRef.current !== trackUri) {
+    if (spotifyPlaylistContextRef.current && spotifyPlaylistNeedsStartRef.current) {
+      request.body = JSON.stringify({
+        context_uri: spotifyPlaylistContextRef.current,
+        offset: { position: 0 },
+      });
+    } else if (
+      !spotifyPlaylistContextRef.current &&
+      spotifyTrackUriRef.current !== trackUri
+    ) {
       request.body = JSON.stringify({ uris: [trackUri] });
     }
 
@@ -294,6 +353,8 @@ const App: React.FC = () => {
       }
     } else {
       spotifyTrackUriRef.current = trackUri;
+      spotifyPlaylistNeedsStartRef.current = false;
+      spotifyPlaybackPausedRef.current = false;
     }
   };
 
@@ -304,12 +365,19 @@ const App: React.FC = () => {
     const resolvedDeviceId = spotifyDeviceId || await getAvailableDeviceId(token);
     if (!resolvedDeviceId) return;
 
-    await fetch(`https://api.spotify.com/v1/me/player/pause?device_id=${resolvedDeviceId}`, {
+    const response = await fetch(`https://api.spotify.com/v1/me/player/pause?device_id=${resolvedDeviceId}`, {
       method: 'PUT',
       headers: {
         Authorization: `Bearer ${token}`,
       },
     });
+
+    if (!response.ok) {
+      console.error('Spotify pause request failed:', await response.text());
+      return;
+    }
+
+    spotifyPlaybackPausedRef.current = true;
   };
 
   useEffect(() => {
@@ -317,6 +385,13 @@ const App: React.FC = () => {
       if (!spotifySdkReady || !spotifyAuthenticated || !player.currentTrack) return;
 
       if (player.isPlaying) {
+        if (
+          spotifyPlaylistContextRef.current &&
+          !spotifyPlaylistNeedsStartRef.current &&
+          !spotifyPlaybackPausedRef.current
+        ) {
+          return;
+        }
         await playTrackOnSpotify(player.currentTrack);
       } else {
         await pauseSpotifyPlayback();
@@ -360,9 +435,37 @@ const App: React.FC = () => {
   // --- Handlers ---
 
   const handleTrackSelect = (track: AudiusTrack) => {
+    spotifyPlaylistContextRef.current = null;
+    spotifyPlaylistNeedsStartRef.current = false;
+    spotifyTrackUriRef.current = null;
     setPlayer(prev => ({ ...prev, currentTrack: track, isPlaying: false }));
     // Reset timer to current configured duration
     setTimer(prev => ({ ...prev, isActive: false, timeLeft: focusDuration }));
+  };
+
+  const handlePlayQueuedTrack = (index: number) => {
+    if (!player.queue[index]) return;
+
+    spotifyPlaylistContextRef.current = null;
+    spotifyPlaylistNeedsStartRef.current = false;
+    spotifyTrackUriRef.current = null;
+    spotifyPlaybackPausedRef.current = false;
+
+    setPlayer(prev => {
+      const track = prev.queue[index];
+      if (!track) return prev;
+      return {
+        ...prev,
+        currentTrack: track,
+        queue: prev.queue.filter((_, queueIndex) => queueIndex !== index),
+        isPlaying: true,
+      };
+    });
+    setTimer(prev => ({
+      ...prev,
+      isActive: true,
+      timeLeft: prev.timeLeft > 0 ? prev.timeLeft : focusDuration,
+    }));
   };
 
   const toggleTimer = () => {
@@ -401,6 +504,9 @@ const App: React.FC = () => {
 
   const handleTrackEnd = () => {
     if (player.queue.length > 0) {
+      spotifyPlaylistContextRef.current = null;
+      spotifyPlaylistNeedsStartRef.current = false;
+      spotifyTrackUriRef.current = null;
       const nextTrack = player.queue[0];
       const newQueue = player.queue.slice(1);
       setPlayer(prev => ({
@@ -409,6 +515,10 @@ const App: React.FC = () => {
         queue: newQueue,
         isPlaying: true // Keep playing next track
       }));
+    } else if (spotifyPlaylistContextRef.current && spotifyPlayerRef.current) {
+      spotifyPlayerRef.current.nextTrack().catch((error: unknown) => {
+        console.error('Failed to skip Spotify playlist track:', error);
+      });
     } else {
       setPlayer(prev => ({ ...prev, isPlaying: false }));
     }
@@ -418,6 +528,45 @@ const App: React.FC = () => {
     setPlayer(prev => ({
       ...prev,
       queue: [...prev.queue, track]
+    }));
+  };
+
+  const handleAddPlaylistToQueue = (tracks: AudiusTrack[]) => {
+    setPlayer(prev => ({
+      ...prev,
+      queue: [...prev.queue, ...tracks],
+    }));
+  };
+
+  const handlePlayPlaylist = (playlist: SpotifyPlaylist) => {
+    spotifyPlaylistContextRef.current = playlist.uri;
+    spotifyPlaylistNeedsStartRef.current = true;
+    spotifyTrackUriRef.current = null;
+    const artwork = playlist.imageUrl
+      ? {
+          '150x150': playlist.imageUrl,
+          '480x480': playlist.imageUrl,
+          '1000x1000': playlist.imageUrl,
+        }
+      : null;
+    setPlayer(prev => ({
+      ...prev,
+      currentTrack: {
+        id: playlist.id,
+        title: playlist.name,
+        user: { username: 'spotify_playlist', name: 'Spotify Playlist' },
+        artwork,
+        duration: 0,
+        uri: playlist.uri,
+        source: 'spotify',
+      },
+      queue: [],
+      isPlaying: true,
+    }));
+    setTimer(prev => ({
+      ...prev,
+      isActive: true,
+      timeLeft: prev.timeLeft > 0 ? prev.timeLeft : focusDuration,
     }));
   };
 
@@ -441,6 +590,8 @@ const App: React.FC = () => {
       <TrackSearch
         onSelectTrack={handleTrackSelect}
         onAddToQueue={handleAddToQueue}
+        onAddPlaylistToQueue={handleAddPlaylistToQueue}
+        onPlayPlaylist={handlePlayPlaylist}
         currentTrack={player.currentTrack}
         spotifyAuthenticated={spotifyAuthenticated}
       />
@@ -450,7 +601,11 @@ const App: React.FC = () => {
         {/* Show Vinyl and Track Info only if Lofi Girl Mode is OFF */}
         {!isLofiGirlMode && (
           <>
-            <Vinyl isPlaying={player.isPlaying} track={player.currentTrack} />
+            <Vinyl
+              isPlaying={player.isPlaying}
+              track={player.currentTrack}
+              onDropQueuedTrack={handlePlayQueuedTrack}
+            />
             {/* Track Info (Mobile mostly, but nice generally) */}
             <div className="mt-12 text-center max-w-md">
               <h1 className="text-2xl md:text-3xl font-bold text-charcoal dark:text-matcha truncate transition-colors duration-500">
@@ -500,8 +655,8 @@ const App: React.FC = () => {
           <div className="flex items-center gap-4 w-full justify-between">
             <button
               onClick={handleTrackEnd}
-              disabled={player.queue.length === 0}
-              className={`p-2 rounded-full transition-all ${player.queue.length > 0
+              disabled={player.queue.length === 0 && !spotifyPlaylistContextRef.current}
+              className={`p-2 rounded-full transition-all ${player.queue.length > 0 || spotifyPlaylistContextRef.current
                   ? 'text-charcoal dark:text-matcha hover:bg-charcoal/10 dark:hover:bg-matcha/10 hover:scale-105 active:scale-95 cursor-pointer'
                   : 'text-charcoal/20 dark:text-matcha/20 cursor-not-allowed'
                 }`}
@@ -528,7 +683,11 @@ const App: React.FC = () => {
         </div>
 
         {/* Queue List */}
-        <QueueList queue={player.queue} onRemove={handleRemoveFromQueue} />
+        <QueueList
+          queue={player.queue}
+          onRemove={handleRemoveFromQueue}
+          onPlayFromQueue={handlePlayQueuedTrack}
+        />
 
         {/* Footer Info */}
         <div className="absolute bottom-4 text-[10px] text-charcoal/30 dark:text-matcha/30 font-mono text-center w-full px-4 transition-colors duration-500">

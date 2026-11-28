@@ -8,6 +8,136 @@ const REDIRECT_URI =
 
 const spotifyApi = new SpotifyWebApi();
 
+export interface SpotifyPlaylist {
+  id: string;
+  uri: string;
+  name: string;
+  imageUrl: string | null;
+  totalTracks: number;
+}
+
+interface SpotifyPlaylistApiItem {
+  id: string;
+  uri: string;
+  name: string;
+  images?: Array<{ url: string }>;
+  items?: { total: number };
+  tracks?: { total: number };
+}
+
+interface SpotifyTrackApiItem {
+  id: string;
+  uri: string;
+  name: string;
+  type?: string;
+  is_playable?: boolean;
+  artists?: Array<{ name: string }>;
+  album?: { images?: Array<{ url: string }> };
+  duration_ms?: number;
+  preview_url?: string | null;
+  external_urls?: { spotify?: string };
+}
+
+const requestSpotifyApi = async <T>(url: string, token: string): Promise<T> => {
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Spotify request failed (${response.status}).`);
+  }
+
+  return await response.json() as T;
+};
+
+const requireSpotifyToken = (): string => {
+  const token = getSpotifyAccessToken();
+  if (!token) {
+    throw new Error('Connect Spotify to access your playlists.');
+  }
+  return token;
+};
+
+export const getSpotifyUserPlaylists = async (): Promise<SpotifyPlaylist[]> => {
+  const token = requireSpotifyToken();
+  const playlists: SpotifyPlaylist[] = [];
+  let nextUrl: string | null = 'https://api.spotify.com/v1/me/playlists?limit=50';
+
+  while (nextUrl) {
+    const page = await requestSpotifyApi<{
+      items: SpotifyPlaylistApiItem[];
+      next: string | null;
+    }>(nextUrl, token);
+
+    playlists.push(...page.items.map((playlist) => ({
+      id: playlist.id,
+      uri: playlist.uri,
+      name: playlist.name,
+      imageUrl: playlist.images?.[0]?.url || null,
+      totalTracks: playlist.items?.total ?? playlist.tracks?.total ?? 0,
+    })));
+    nextUrl = page.next;
+  }
+
+  return playlists;
+};
+
+export const getSpotifyPlaylistTracks = async (playlistId: string): Promise<AudiusTrack[]> => {
+  const token = requireSpotifyToken();
+  const params = new URLSearchParams({ limit: '50', additional_types: 'track' });
+  let nextUrl: string | null =
+    `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}/items?${params}`;
+  const tracks: AudiusTrack[] = [];
+
+  while (nextUrl) {
+    const page = await requestSpotifyApi<{
+      items: Array<{ is_local?: boolean; item: SpotifyTrackApiItem | null }>;
+      next: string | null;
+    }>(nextUrl, token);
+
+    for (const playlistItem of page.items) {
+      const track = playlistItem.item;
+      if (
+        !track ||
+        playlistItem.is_local ||
+        track.type === 'episode' ||
+        !track.id ||
+        !track.uri ||
+        track.is_playable === false
+      ) {
+        continue;
+      }
+
+      const artistName = track.artists?.[0]?.name || 'Unknown Artist';
+      const artworkUrl = track.album?.images?.[0]?.url;
+      tracks.push({
+        id: track.id,
+        title: track.name,
+        user: {
+          username: artistName.toLowerCase().replace(/\s+/g, '_'),
+          name: artistName,
+        },
+        artwork: artworkUrl
+          ? {
+              '150x150': artworkUrl,
+              '480x480': artworkUrl,
+              '1000x1000': artworkUrl,
+            }
+          : null,
+        duration: Math.floor((track.duration_ms || 0) / 1000),
+        preview_url: track.preview_url || undefined,
+        spotify_url: track.external_urls?.spotify,
+        uri: track.uri,
+        source: 'spotify',
+      });
+    }
+
+    nextUrl = page.next;
+  }
+
+  return tracks;
+};
+
 // Generate PKCE challenge
 const generateRandomString = (length: number): string => {
   const bytes = new Uint8Array(length);
@@ -68,6 +198,8 @@ export const getSpotifyLoginUrl = async (): Promise<string> => {
     'user-read-private',
     'user-read-playback-state',
     'user-modify-playback-state',
+    'playlist-read-private',
+    'playlist-read-collaborative',
   ];
 
   const params = new URLSearchParams({

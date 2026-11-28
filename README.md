@@ -63,6 +63,7 @@ VITE_SPOTIFY_REDIRECT_URI=http://localhost:5173/callback
 Notes:
 - A Spotify Client Secret is **not required** for this PKCE flow.
 - If `VITE_SPOTIFY_REDIRECT_URI` is omitted, the app defaults to `window.location.origin/callback`.
+- Playlist browsing requires `playlist-read-private` and `playlist-read-collaborative`; disconnect and reconnect Spotify to grant these permissions to an existing connection. Spotify only allows adding playlist tracks to the app queue for playlists you own or collaborate on; **Play** starts the playlist directly.
 - For full in-app playback via Spotify Web Playback SDK, a Spotify Premium account is required.
 
 ### Run Locally
