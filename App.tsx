@@ -40,6 +40,7 @@ const loadSpotifySdk = (): Promise<void> => {
 
 const App: React.FC = () => {
   const spotifyPlayerRef = useRef<any>(null);
+  const spotifyTrackUriRef = useRef<string | null>(null);
   const [spotifyDeviceId, setSpotifyDeviceId] = useState<string | null>(null);
   const [spotifySdkReady, setSpotifySdkReady] = useState(false);
 
@@ -268,14 +269,19 @@ const App: React.FC = () => {
       setSpotifyDeviceId(resolvedDeviceId);
     }
 
-    const response = await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${resolvedDeviceId}`, {
+    const request: RequestInit = {
       method: 'PUT',
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ uris: [trackUri] }),
-    });
+    };
+
+    if (spotifyTrackUriRef.current !== trackUri) {
+      request.body = JSON.stringify({ uris: [trackUri] });
+    }
+
+    const response = await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${resolvedDeviceId}`, request);
 
     if (!response.ok) {
       const text = await response.text();
@@ -286,6 +292,8 @@ const App: React.FC = () => {
       } else if (response.status === 404 || response.status === 400) {
         alert('No active Spotify playback device found yet. Keep the app tab open and try pressing play again.');
       }
+    } else {
+      spotifyTrackUriRef.current = trackUri;
     }
   };
 

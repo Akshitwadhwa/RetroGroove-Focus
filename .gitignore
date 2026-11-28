@@ -27,3 +27,5 @@ server.ts
 *.njsproj
 *.sln
 *.sw?
+.vercel
+.env*
