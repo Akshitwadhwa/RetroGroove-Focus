@@ -43,7 +43,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       window.location.assign(loginUrl);
     } catch (error) {
       console.error('Spotify login error:', error);
-      alert('Failed to start Spotify login. Verify redirect URI in Spotify Dashboard matches your current browser URL.');
+      const redirectUri = `${window.location.origin}/callback`;
+      const message = error instanceof Error ? error.message : 'Unable to start Spotify login.';
+      alert(`${message}\n\nAdd this exact redirect URI to the Spotify Developer Dashboard:\n${redirectUri}`);
     }
   };
 

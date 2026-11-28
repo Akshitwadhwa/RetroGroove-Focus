@@ -51,6 +51,7 @@ RetroGroove-Focus uses Spotify OAuth (PKCE) on the frontend.
 2. Copy your **Client ID**.
 3. In your Spotify app settings, add redirect URIs such as:
   - `http://localhost:5173/callback`
+  - `http://127.0.0.1:5173/callback`
   - `https://your-production-domain.com/callback`
 4. Create a local env file (for example `.env.local`) and add:
 
