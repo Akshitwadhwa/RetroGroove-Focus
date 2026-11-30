@@ -128,7 +128,7 @@ const TrackSearch: React.FC<TrackSearchProps> = ({
   }, []);
 
   return (
-    <div className="absolute top-6 left-1/2 -translate-x-1/2 w-full max-w-md z-40 px-4" ref={searchRef}>
+    <div className="absolute top-24 md:top-6 left-1/2 -translate-x-1/2 w-full max-w-md z-40 px-4" ref={searchRef}>
       <div className="relative group">
         <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-charcoal/50">
           <Search size={18} />

@@ -586,6 +586,17 @@ const App: React.FC = () => {
       {/* Dark Mode Toggle */}
       <DarkModeToggle isDark={isDarkMode} onToggle={toggleDarkMode} />
 
+      {/* Settings Button */}
+      <button
+        onClick={() => setIsSettingsOpen(true)}
+        className="fixed top-6 right-6 z-50 inline-flex items-center gap-2 rounded-full bg-white dark:bg-charcoal px-4 py-3 border border-charcoal/15 dark:border-matcha/20 text-charcoal dark:text-matcha hover:scale-105 active:scale-95 transition-all duration-300 shadow-lg"
+        aria-label="Settings"
+        title="Settings"
+      >
+        <Settings size={24} />
+        <span className="font-mono text-sm font-bold">Settings</span>
+      </button>
+
       {/* Search Bar */}
       <TrackSearch
         onSelectTrack={handleTrackSelect}
@@ -621,15 +632,6 @@ const App: React.FC = () => {
 
       {/* Right / Bottom Section: Sidebar Controls */}
       <aside className="w-full md:w-[400px] bg-white/30 dark:bg-charcoal/30 backdrop-blur-md border-l border-charcoal/5 dark:border-matcha/5 p-8 flex flex-col items-center justify-center z-20 gap-8 relative transition-colors duration-500">
-
-        {/* Settings Button (Absolute Top Right) */}
-        <button
-          onClick={() => setIsSettingsOpen(true)}
-          className="absolute top-6 right-6 p-2 rounded-full hover:bg-charcoal/5 text-charcoal/40 hover:text-charcoal transition-all active:scale-95"
-          aria-label="Settings"
-        >
-          <Settings size={20} />
-        </button>
 
         {/* Lofi Girl Mode Toggle */}
         <button
