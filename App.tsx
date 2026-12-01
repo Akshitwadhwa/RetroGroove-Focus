@@ -608,7 +608,7 @@ const App: React.FC = () => {
       />
 
       {/* Left / Top Section: Vinyl */}
-      <main className="flex-1 flex flex-col items-center justify-center p-8 z-10 min-h-[50vh]">
+      <main className="flex-1 flex flex-col items-center justify-center p-8 md:pt-24 z-10 min-h-[50vh]">
         {/* Show Vinyl and Track Info only if Lofi Girl Mode is OFF */}
         {!isLofiGirlMode && (
           <>
